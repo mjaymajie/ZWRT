@@ -1,16 +1,12 @@
 name: Build ZWRT F7005MV3
-
 on:
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
-
     steps:
       - name: Free runner disk space
         run: |
@@ -20,13 +16,11 @@ jobs:
           sudo rm -rf /usr/share/dotnet
           sudo rm -rf /opt/hostedtoolcache/CodeQL
           df -h /
-
       - name: Checkout ZWRT
         uses: actions/checkout@v4
         with:
           ref: next
           fetch-depth: 1
-
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -37,34 +31,38 @@ jobs:
             device-tree-compiler
           sudo apt-get clean
           sudo rm -rf /var/lib/apt/lists/*
-
       - name: Update and install feeds
         run: |
+          echo 'src-git passwall https://github.com/Openwrt-Passwall/openwrt-passwall.git;main' >> feeds.conf.default
+          echo 'src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git;main' >> feeds.conf.default
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-
       - name: Configure F7005MV3
         run: |
           cat > .config <<'EOF'
           CONFIG_TARGET_zte=y
           CONFIG_TARGET_zte_zx279133=y
           CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y
+          CONFIG_PACKAGE_luci-app-passwall=y
+          CONFIG_PACKAGE_luci-i18n-passwall-zh-cn=y
+          CONFIG_PACKAGE_luci-app-ttyd=y
+          CONFIG_PACKAGE_ttyd=y
+          CONFIG_PACKAGE_kmod-inet-diag=y
+          CONFIG_PACKAGE_kmod-netlink-diag=y
+          # CONFIG_PACKAGE_kmod-wireguard is not set
           EOF
           make defconfig
-          grep -E '^(CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y|CONFIG_PACKAGE_luci-app-openclash=y|CONFIG_PACKAGE_luci-app-passwall=y)' .config || true
-
+          grep -E '^(CONFIG_TARGET_zte_zx279133_DEVICE_zte_f7005mv3=y|CONFIG_PACKAGE_luci-app-passwall=y|CONFIG_PACKAGE_luci-app-ttyd=y|CONFIG_PACKAGE_kmod-inet-diag=y|CONFIG_PACKAGE_kmod-netlink-diag=y)' .config || true
       - name: Download sources
         run: |
-          make download -j2
-
+          make download -j4
       - name: Build firmware
         run: |
-          make -j2 V=s
-
+          make -j4 V=s
       - name: Upload firmware artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: zwrt-f7005mv3-firmware
+          name: zwrt-f7005mv3-passwall-terminal
           path: |
             bin/targets/zte/zx279133/*.itb
             bin/targets/zte/zx279133/*sysupgrade.bin
